@@ -478,12 +478,14 @@ if (typeof document !== "undefined") {
     const fixedDates = new Set(fixedItems.map((f) => f.date));
     const plannedDates = new Set(plannedItems.map((p) => p.date));
     const spentDates = new Set(state.expenses.filter((e) => e.date.startsWith(ym)).map((e) => e.date));
+    const payDate = state.payday !== null && state.periodEnd ? state.periodEnd : null; // 다음 용돈일
     for (let day = 1; day <= total; day++) {
       const date = `${ym}-${pad2(day)}`;
       const cell = el("button", "cal-cell" + (date < today ? " past" : "") + (date === today ? " today" : "") + (date === calSelected ? " sel" : ""));
       cell.type = "button";
       cell.appendChild(el("span", "cal-num", String(day)));
       const marks = el("span", "cal-marks");
+      if (date === payDate) marks.appendChild(el("i", "dot pay"));
       if (fixedDates.has(date)) marks.appendChild(el("i", "dot fix"));
       if (plannedDates.has(date)) marks.appendChild(el("i", "dot big"));
       if (spentDates.has(date)) marks.appendChild(el("i", "dot spent"));
@@ -498,6 +500,7 @@ if (typeof document !== "undefined") {
     const [, sm, sd] = calSelected.split("-").map(Number);
     detail.appendChild(el("strong", "", `${sm}월 ${sd}일${calSelected === today ? " (오늘)" : ""}`));
     const lines = [];
+    if (calSelected === payDate) lines.push(["pay", `용돈이 들어오는 날! (${calSelected === today ? "오늘" : "D-" + daysBetween(today, calSelected)})`]);
     for (const f of fixedItems.filter((x) => x.date === calSelected)) lines.push(["fix", `${f.name} ${won(f.amount)}${f.confirmed ? " (확인함)" : " (예정)"}`]);
     for (const p of plannedItems.filter((x) => x.date === calSelected)) lines.push(["big", `${p.memo || "지출 많은 날"} · 예상 ${won(p.amount)}`]);
     const spent = state.expenses.filter((e) => e.date === calSelected).reduce((s, e) => s + e.amount, 0);

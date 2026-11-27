@@ -295,3 +295,6 @@
 .theme-calm .a-flag-chest { right: 0; top: -22px; width: 22px; display: block; }
 .theme-calm .a-flag-chest svg { display: block; width: 100%; height: auto; }
 .theme-calm .setup-note { background: #eef0ff; color: #3a47c9; }
+.theme-calm .dot.pay { background: #ffb300; box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.35); }
+.theme-calm .cal-cell:has(.dot.pay) { background: #fff3cf; }
+.theme-calm .cal-cell.today:has(.dot.pay) { background: #5b6cff; }
