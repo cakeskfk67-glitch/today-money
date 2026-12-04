@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>오늘 쓸 수 있는 돈</title>
-  <link rel="stylesheet" href="style.css?v=20261204d">
-  <link rel="stylesheet" href="home.css?v=20261204d">
-  <script>window.APP_VERSION = "20261204d";</script>
+  <link rel="stylesheet" href="style.css?v=20261204e">
+  <link rel="stylesheet" href="home.css?v=20261204e">
+  <script>window.APP_VERSION = "20261204e";</script>
   <script>
     // 기본은 게임식 디자인(game). 주소 끝에 ?theme=toss | neon | fantasy | soft 를 붙이면 다른 디자인
     // neon / fantasy / soft 는 game.css(구조) 위에 자기 스타일 파일을 한 겹 더 입힌다.
@@ -81,12 +81,29 @@
         <div id="h-flow" class="h-flow" data-level="ok">
           <div class="h-dots" aria-hidden="true"><i></i><i></i><i></i></div>
 
+          <!-- 둥둥 떠 있는 구슬: 오늘 남은 돈이 안에 들어 있고, 단계에 따라 움직이고 색이 바뀐다 -->
+          <div id="h-orb" class="h-orb-wrap" aria-hidden="true">
+            <div class="h-orb-bob">
+              <i class="h-orb-glow"></i>
+              <div class="h-orb">
+                <i class="b b1"></i><i class="b b2"></i><i class="b b3"></i><i class="shine"></i>
+              </div>
+              <svg class="h-ring" viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="47"/><circle id="h-ring-fill" class="fill" cx="50" cy="50" r="47"/></svg>
+              <div class="h-orb-text t1">
+                <span id="h-label" class="h-label">오늘 쓸 수 있는 돈</span>
+                <b id="h-amount" class="h-amount">0원</b>
+              </div>
+              <div class="h-orb-text t3">
+                <span id="h-result-label" class="h-label">오늘 남은 돈</span>
+                <b id="h-result-num" class="h-result-num">0원</b>
+              </div>
+            </div>
+          </div>
+
           <section class="h-step" data-s="1">
             <div class="h-summary">
               <p id="h-date" class="h-date"></p>
-              <p id="h-label" class="h-label">오늘 쓸 수 있는 돈</p>
-              <p id="h-amount" class="h-amount">0원</p>
-              <div class="h-bar"><i id="h-bar-fill"></i></div>
+              <div class="h-orb-space"></div>
               <p id="h-pace-line" class="h-pace-line" data-level="ok"></p>
             </div>
             <p class="h-q">오늘 얼마 썼어요?</p>
@@ -110,9 +127,7 @@
           </section>
 
           <section id="h-result" class="h-step h-result" data-s="3" data-level="ok">
-            <div class="h-check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 14-17"/></svg></div>
-            <p id="h-result-label" class="h-label">오늘 남은 돈</p>
-            <p id="h-result-num" class="h-result-num">0원</p>
+            <div class="h-orb-space"></div>
             <p id="h-result-from" class="h-result-from"></p>
             <div id="h-result-pace" class="h-pace" data-level="ok">
               <p id="h-result-pace-title" class="h-pace-title"></p>
@@ -343,6 +358,6 @@
     </section>
 
   </main>
-  <script src="app.js?v=20261204d"></script>
+  <script src="app.js?v=20261204e"></script>
 </body>
 </html>
