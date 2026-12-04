@@ -421,7 +421,6 @@ if (typeof document !== "undefined") {
   let homeAmount = ""; // 키패드로 입력 중인 금액(숫자 문자열)
   let homeCtx = null; // 가장 최근 화면 그리기에 쓴 계산 결과
   let lastRecordedId = null;
-  let tweenToken = 0;
 
   const mdLabel = (dateStr) => { const [, m, d] = dateStr.split("-").map(Number); return `${m}/${d}`; };
   const signedWon = (v) => (v < 0 ? won(v) + " 초과" : won(v));
@@ -440,22 +439,72 @@ if (typeof document !== "undefined") {
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
   let picking = false;
 
-  // 숫자가 부드럽게 바뀌는 연출
-  function tweenNumber(el, from, to, fmt, delay) {
-    const token = ++tweenToken;
-    if (reduceMotion || from === to) { el.textContent = fmt(to); return; }
-    el.textContent = fmt(from);
-    setTimeout(() => {
-      const t0 = performance.now();
-      const tick = (now) => {
-        if (token !== tweenToken) return;
-        const k = Math.min(1, (now - t0) / 900);
-        const e = 1 - Math.pow(1 - k, 3);
-        el.textContent = fmt(Math.round(from + (to - from) * e));
-        if (k < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }, delay);
+  // 숫자가 한 자리씩 슬롯머신처럼 굴러가며 바뀌는 표시. animate=false 면 굴리지 않고 바로 바꾼다.
+  function setRoll(el, text, animate) {
+    const shape = text.replace(/\d/g, "#");
+    el.setAttribute("aria-label", text);
+    if (el.dataset.shape === shape && el._cols) {
+      if (!animate) el.classList.add("no-anim");
+      let i = 0;
+      for (const ch of text) if (/\d/.test(ch)) el._cols[i++].style.setProperty("--d", ch);
+      if (!animate) { void el.offsetWidth; el.classList.remove("no-anim"); }
+      return;
+    }
+    el.dataset.shape = shape;
+    el.textContent = "";
+    el._cols = [];
+    let n = 0;
+    for (const ch of text) {
+      const span = document.createElement("span");
+      span.setAttribute("aria-hidden", "true");
+      if (/\d/.test(ch)) {
+        span.className = "rd";
+        const col = document.createElement("span");
+        col.className = "rd-col";
+        col.style.setProperty("--i", String(n++));
+        col.style.setProperty("--d", animate ? "0" : ch);
+        for (let d = 0; d < 10; d++) {
+          const x = document.createElement("span");
+          x.textContent = String(d);
+          col.appendChild(x);
+        }
+        span.appendChild(col);
+        el._cols.push(col);
+        if (animate) requestAnimationFrame(() => requestAnimationFrame(() => col.style.setProperty("--d", ch)));
+      } else {
+        span.className = "rc";
+        span.textContent = ch;
+      }
+      el.appendChild(span);
+    }
+  }
+
+  // 한도 안에서 썼을 때: 색종이가 터진다
+  function confetti() {
+    if (reduceMotion) return;
+    const host = $("h-flow");
+    const colors = ["#5b6cff", "#8a63ff", "#ff7eb6", "#ffd166", "#4cd9a6", "#6ec8ff"];
+    for (let i = 0; i < 30; i++) {
+      const piece = document.createElement("i");
+      piece.className = "h-conf";
+      const a = (-160 + Math.random() * 140) * Math.PI / 180; // 위쪽으로 부채꼴
+      const dist = 110 + Math.random() * 170;
+      piece.style.setProperty("--x", Math.cos(a) * dist + "px");
+      piece.style.setProperty("--y", Math.sin(a) * dist + "px");
+      piece.style.setProperty("--r", (Math.random() * 720 - 360) + "deg");
+      piece.style.background = colors[i % colors.length];
+      piece.style.width = 6 + Math.random() * 6 + "px";
+      host.appendChild(piece);
+      setTimeout(() => piece.remove(), 1700);
+    }
+  }
+  // 한도를 넘었을 때: 화면이 살짝 흔들린다
+  function shake() {
+    if (reduceMotion) return;
+    const f = $("h-flow");
+    f.classList.remove("shake");
+    void f.offsetWidth;
+    f.classList.add("shake");
   }
 
   // 지금 속도로 쓰면 어떻게 되는지 한 줄 제목과 설명
@@ -482,8 +531,9 @@ if (typeof document !== "undefined") {
       ? `${m}월 ${d}일 · 용돈일까지 ${Math.max(0, daysBetween(today, period.end))}일`
       : `${m}월 ${d}일 · 월말까지 ${daysInMonth(Number(today.slice(0, 4)), m) - d + 1}일`;
     $("h-label").textContent = r.todayLeft < 0 ? "오늘 한도를 넘었어요" : "오늘 쓸 수 있는 돈";
-    $("h-amount").textContent = signedWon(r.todayLeft);
-    $("h-amount").classList.toggle("long", $("h-amount").textContent.length > 9);
+    const leftText = signedWon(r.todayLeft);
+    setRoll($("h-amount"), leftText, true);
+    $("h-amount").classList.toggle("long", leftText.length > 9);
     $("h-bar-fill").style.width = p.percent + "%";
     const pace = paceText(r, today, period);
     $("h-pace-line").textContent = pace.title;
@@ -559,7 +609,12 @@ if (typeof document !== "undefined") {
     $("h-result-pace-title").textContent = pace.title;
     $("h-result-pace-text").textContent = pace.text;
     setStep(3);
-    tweenNumber($("h-result-num"), before, after, signedWon, 450);
+    const num = $("h-result-num");
+    setRoll(num, signedWon(before), false);
+    setTimeout(() => {
+      setRoll(num, signedWon(after), true);
+      setTimeout(() => (after >= 0 ? confetti() : shake()), 1000);
+    }, 450);
   }
 
   if (homeMode) {
@@ -577,6 +632,17 @@ if (typeof document !== "undefined") {
         disp.classList.add("bump");
       });
     }
+    $("h-keys").addEventListener("pointerdown", (ev) => {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const size = Math.max(r.width, r.height) * 1.7;
+      const rip = document.createElement("i");
+      rip.className = "h-rip";
+      rip.style.cssText = `width:${size}px;height:${size}px;left:${ev.clientX - r.left - size / 2}px;top:${ev.clientY - r.top - size / 2}px`;
+      btn.appendChild(rip);
+      setTimeout(() => rip.remove(), 650);
+    });
     $("h-next").addEventListener("click", () => {
       const v = Number(homeAmount);
       if (!homeAmount || !Number.isFinite(v) || v <= 0) { showError($("h-entry-error"), "금액을 먼저 눌러 주세요."); return; }
