@@ -354,15 +354,6 @@ if (typeof document !== "undefined") {
     renderStats(today);
 
     if (homeMode) renderHome(r, p, today, period);
-
-    // 마을 화면(village.js)에 오늘 숫자를 넘긴다
-    if (window.Village) {
-      window.Village.update({
-        todayLeft: r.todayLeft, todayLimit: r.todayLimit, spentToday: r.spentToday,
-        monthLeft: r.monthLeft, budget: state.budget, level: p.level,
-        paydayLeft: period ? Math.max(0, daysBetween(today, period.end)) : null,
-      });
-    }
   }
 
   // ===== adventure 디자인: 캐릭터가 달리는 장면 (다른 디자인에서는 숨겨져 있어 영향 없음) =====
@@ -422,110 +413,90 @@ if (typeof document !== "undefined") {
     if (seq.ms) heroTimer = setInterval(step, seq.ms);
   }
 
-  // ===== 홈 화면: 큰 숫자 + 페이스 + 3초 입력 + 이거 사도 돼? =====
+  // ===== 홈: 한 번에 한 질문 (금액 → 무엇에 → 결과) =====
   const homeMode = document.documentElement.classList.contains("home-mode");
   const CAT_ICON = { "식비": "🍚", "카페·간식": "☕", "교통": "🚌", "쇼핑": "🛍️", "문화·여가": "🎬", "기타": "📌" };
   let homeAmount = ""; // 키패드로 입력 중인 금액(숫자 문자열)
-  let homeCat = "식비";
   let homeCtx = null; // 가장 최근 화면 그리기에 쓴 계산 결과
-  let toastTimer = null;
   let lastRecordedId = null;
+  let tweenToken = 0;
 
   const mdLabel = (dateStr) => { const [, m, d] = dateStr.split("-").map(Number); return `${m}/${d}`; };
+  const signedWon = (v) => (v < 0 ? won(v) + " 초과" : won(v));
 
-  function renderHome(r, p, today, period) {
-    homeCtx = { r, today };
-    const [, m, d] = today.split("-").map(Number);
-    const hero = $("h-hero");
-    hero.dataset.level = p.level;
-    $("h-date").textContent = period
-      ? `${m}월 ${d}일 · 용돈일까지 ${Math.max(0, daysBetween(today, period.end))}일`
-      : `${m}월 ${d}일 · 월말까지 ${daysInMonth(Number(today.slice(0, 4)), m) - d + 1}일`;
-    const over = r.todayLeft < 0;
-    $("h-label").textContent = over ? "오늘 한도를 넘었어요" : "오늘 쓸 수 있는 돈";
-    $("h-amount").textContent = over ? won(r.todayLeft) + " 초과" : won(r.todayLeft);
-    $("h-amount").classList.toggle("long", $("h-amount").textContent.length > 9);
-    $("h-bar-fill").style.width = p.percent + "%";
-    $("h-sub").textContent = r.todayLimit === 0
-      ? "예산을 모두 썼어요"
-      : `오늘 한도 ${won(r.todayLimit)} 중 ${won(r.spentToday)} 사용`;
+  function setStep(n) {
+    for (const sec of document.querySelectorAll("#h-flow .h-step")) {
+      const k = Number(sec.dataset.s);
+      sec.classList.toggle("is-active", k === n);
+      sec.classList.toggle("is-past", k < n);
+      sec.classList.toggle("is-next", k > n);
+      sec.inert = k !== n;
+    }
+  }
 
-    // 페이스 예측
+  // 숫자가 부드럽게 바뀌는 연출
+  function tweenNumber(el, from, to, fmt, delay) {
+    const token = ++tweenToken;
+    if (reduceMotion || from === to) { el.textContent = fmt(to); return; }
+    el.textContent = fmt(from);
+    setTimeout(() => {
+      const t0 = performance.now();
+      const tick = (now) => {
+        if (token !== tweenToken) return;
+        const k = Math.min(1, (now - t0) / 900);
+        const e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmt(Math.round(from + (to - from) * e));
+        if (k < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, delay);
+  }
+
+  // 지금 속도로 쓰면 어떻게 되는지 한 줄 제목과 설명
+  function paceText(r, today, period) {
     const start = period ? state.budgetStart : today.slice(0, 8) + "01";
     const f = paceForecast(state.expenses, today, start, r);
     const endLabel = period ? `용돈일(${mdLabel(period.end)})` : "월말";
-    const pace = $("h-pace");
-    if (!f.enough) {
-      pace.dataset.level = "ok";
-      $("h-pace-title").textContent = "내일부터 지출 속도를 분석해 드려요";
-      $("h-pace-text").textContent = "하루 이상 기록이 쌓이면, 지금처럼 쓰면 언제까지 버틸지 알려 드려요.";
-    } else if (f.runOutDate === null) {
-      pace.dataset.level = "ok";
-      $("h-pace-title").textContent = "이 속도면 괜찮아요";
-      $("h-pace-text").textContent = `하루 평균 ${won(f.avgPerDay)} 쓰고 있어요. 이대로면 ${endLabel}까지 약 ${won(f.projectedLeft)}이 남아요.`;
-    } else if (r.monthLeft <= 0) {
-      pace.dataset.level = "bad";
-      $("h-pace-title").textContent = "이미 예산을 다 썼어요";
-      $("h-pace-text").textContent = `${endLabel}까지 새로 쓰는 돈을 최대한 줄여야 해요.`;
+    if (!f.enough) return { level: "ok", title: "내일부터 지출 속도를 분석해 드려요", text: "하루 이상 기록이 쌓이면 지금처럼 쓸 때 언제까지 버틸지 알려 드려요." };
+    if (f.runOutDate === null) return { level: "ok", title: "이 속도면 괜찮아요", text: `하루 평균 ${won(f.avgPerDay)} 쓰고 있어요. 이대로면 ${endLabel}까지 약 ${won(f.projectedLeft)}이 남아요.` };
+    if (r.monthLeft <= 0) return { level: "bad", title: "이미 예산을 다 썼어요", text: `${endLabel}까지 새로 쓰는 돈을 최대한 줄여야 해요.` };
+    return {
+      level: f.runOutDate === today ? "bad" : "warn",
+      title: `이 속도면 ${mdLabel(f.runOutDate)}에 바닥나요`,
+      text: `하루 평균 ${won(f.avgPerDay)} 쓰고 있어요. 하루 ${won(f.cutPerDay)}만 줄이면 ${endLabel}까지 버틸 수 있어요.`,
+    };
+  }
+
+  function renderHome(r, p, today, period) {
+    homeCtx = { r, p, today, period };
+    const [, m, d] = today.split("-").map(Number);
+    const flow = $("h-flow");
+    flow.dataset.level = p.level;
+    $("h-date").textContent = period
+      ? `${m}월 ${d}일 · 용돈일까지 ${Math.max(0, daysBetween(today, period.end))}일`
+      : `${m}월 ${d}일 · 월말까지 ${daysInMonth(Number(today.slice(0, 4)), m) - d + 1}일`;
+    $("h-label").textContent = r.todayLeft < 0 ? "오늘 한도를 넘었어요" : "오늘 쓸 수 있는 돈";
+    $("h-amount").textContent = signedWon(r.todayLeft);
+    $("h-amount").classList.toggle("long", $("h-amount").textContent.length > 9);
+    const pace = paceText(r, today, period);
+    $("h-pace-line").textContent = pace.title;
+    $("h-pace-line").dataset.level = pace.level;
+    renderLive();
+  }
+
+  // 금액을 누르는 동안 "사도 돼?"를 바로 알려 준다
+  function renderLive() {
+    const out = $("h-live");
+    out.className = "h-live";
+    const a = homeAmount && homeCtx ? affordCheck(Number(homeAmount), homeCtx.r) : null;
+    if (!a) { out.textContent = "금액을 누르면 쓰기 전에 사도 되는지 알려 드려요."; return; }
+    if (a.ok) {
+      out.classList.add("ok");
+      out.textContent = `사도 돼요 · 오늘 ${won(a.todayLeftAfter)} 남아요`;
     } else {
-      pace.dataset.level = f.runOutDate === today ? "bad" : "warn";
-      $("h-pace-title").textContent = `이 속도면 ${mdLabel(f.runOutDate)}에 바닥나요`;
-      $("h-pace-text").textContent = `하루 평균 ${won(f.avgPerDay)} 쓰고 있어요. 하루 ${won(f.cutPerDay)}만 줄이면 ${endLabel}까지 버틸 수 있어요.`;
+      out.classList.add("bad");
+      out.textContent = `한도를 ${won(a.todayLeftAfter)} 넘어요` + (a.drop > 0 ? ` · 내일부터 하루 ${won(a.drop)}씩 줄어요` : "");
     }
-
-    renderRecent();
-    renderAfford();
-  }
-
-  function renderCats() {
-    const box = $("h-cats");
-    box.innerHTML = "";
-    for (const name of CATEGORIES) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "h-chip" + (name === homeCat ? " on" : "");
-      b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", name === homeCat ? "true" : "false");
-      b.textContent = `${CAT_ICON[name] || ""} ${name}`;
-      b.addEventListener("click", () => { homeCat = name; renderCats(); });
-      box.appendChild(b);
-    }
-  }
-
-  function renderRecent() {
-    const box = $("h-recent");
-    const list = quickRecent(state.expenses, 4);
-    box.hidden = list.length === 0;
-    box.innerHTML = "";
-    for (const it of list) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "h-quick";
-      b.textContent = `${CAT_ICON[it.category] || ""} ${it.amount.toLocaleString("ko-KR")}원`;
-      b.title = `${it.category} ${it.amount.toLocaleString("ko-KR")}원 한 번 더 기록`;
-      b.addEventListener("click", () => recordToday(it.amount, it.category));
-      box.appendChild(b);
-    }
-  }
-
-  function showHomeToast(text, canUndo) {
-    $("h-toast-text").textContent = text;
-    $("h-toast-undo").hidden = !canUndo;
-    $("h-toast").hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $("h-toast").hidden = true; }, 4000);
-  }
-
-  // 오늘 날짜로 지출 한 건 기록 (홈에서 쓰는 빠른 경로)
-  function recordToday(amount, category) {
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    const id = Date.now();
-    state.expenses.push({ id, amount, date: toDateString(new Date()), category, memo: "" });
-    lastRecordedId = id;
-    save();
-    render();
-    if (window.Village) window.Village.onSpend(amount);
-    showHomeToast(`${category} ${amount.toLocaleString("ko-KR")}원 기록했어요`, true);
   }
 
   function updateEntryDisplay() {
@@ -533,35 +504,55 @@ if (typeof document !== "undefined") {
     el.textContent = homeAmount === "" ? "0" : Number(homeAmount).toLocaleString("ko-KR");
     el.classList.toggle("is-empty", homeAmount === "");
     showError($("h-entry-error"), "");
+    renderLive();
   }
 
-  function renderAfford() {
-    const out = $("h-afford-result");
-    const buy = $("h-afford-buy");
-    const price = parseAmount($("h-price").value);
-    const a = homeCtx && affordCheck(price, homeCtx.r);
-    buy.hidden = !a;
-    out.className = "h-afford-result";
-    if (!a) {
-      out.textContent = $("h-price").value.trim() === "" ? "가격을 넣으면 사도 되는지 바로 알려 드려요." : "숫자로 가격을 입력해 주세요.";
-      return;
+  // 자주 쓴 카테고리가 앞에 오게 그린다
+  function fillCats() {
+    const count = {};
+    for (const e of state.expenses) count[e.category || "기타"] = (count[e.category || "기타"] || 0) + 1;
+    const order = CATEGORIES.slice().sort((x, y) => (count[y] || 0) - (count[x] || 0));
+    const box = $("h-cats");
+    box.innerHTML = "";
+    for (const name of order) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "h-cat";
+      b.innerHTML = `<span class="h-cat-icon">${CAT_ICON[name] || ""}</span><span class="h-cat-name"></span>`;
+      b.querySelector(".h-cat-name").textContent = name;
+      b.addEventListener("click", () => recordToday(Number(homeAmount), name));
+      box.appendChild(b);
     }
-    const lines = [];
-    if (a.ok) {
-      out.classList.add("ok");
-      lines.push(`사도 돼요. 오늘 ${won(a.todayLeftAfter)} 남아요.`);
-    } else {
-      out.classList.add("bad");
-      lines.push(`오늘 한도를 ${won(a.todayLeftAfter)} 넘어요.`);
-    }
-    if (a.tomorrowBefore !== null && a.drop > 0) lines.push(`내일부터 하루 한도가 ${won(a.tomorrowBefore)}에서 ${won(a.tomorrowAfter)}으로 줄어요.`);
-    out.textContent = lines.join(" ");
   }
+
+  // 오늘 날짜로 지출 한 건 기록하고 결과 화면으로
+  function recordToday(amount, category) {
+    if (!Number.isFinite(amount) || amount <= 0 || !homeCtx) return;
+    const before = homeCtx.r.todayLeft;
+    const id = Date.now();
+    state.expenses.push({ id, amount, date: toDateString(new Date()), category, memo: "" });
+    lastRecordedId = id;
+    save();
+    render();
+    homeAmount = "";
+    updateEntryDisplay();
+    const after = homeCtx.r.todayLeft;
+    const pace = paceText(homeCtx.r, homeCtx.today, homeCtx.period);
+    $("h-result-label").textContent = after < 0 ? "오늘 한도를 넘었어요" : "오늘 남은 돈";
+    $("h-result-from").textContent = `${CAT_ICON[category] || ""} ${category} ${won(amount)} 기록했어요`;
+    $("h-result").dataset.level = homeCtx.p.level;
+    $("h-result-pace").dataset.level = pace.level;
+    $("h-result-pace-title").textContent = pace.title;
+    $("h-result-pace-text").textContent = pace.text;
+    setStep(3);
+    tweenNumber($("h-result-num"), before, after, signedWon, 450);
+  }
+
+  function openMenu() { $("h-menu").hidden = false; }
+  function closeMenu() { $("h-menu").hidden = true; }
 
   if (homeMode) {
-    const lastCat = state.expenses.length ? state.expenses[state.expenses.length - 1].category : null;
-    if (CATEGORIES.includes(lastCat)) homeCat = lastCat;
-    renderCats();
+    setStep(1);
     for (const btn of document.querySelectorAll("#h-keys [data-key]")) {
       btn.addEventListener("click", () => {
         const k = btn.dataset.key;
@@ -570,29 +561,33 @@ if (typeof document !== "undefined") {
         updateEntryDisplay();
       });
     }
-    $("h-submit").addEventListener("click", () => {
+    $("h-next").addEventListener("click", () => {
       const v = Number(homeAmount);
       if (!homeAmount || !Number.isFinite(v) || v <= 0) { showError($("h-entry-error"), "금액을 먼저 눌러 주세요."); return; }
-      homeAmount = "";
-      updateEntryDisplay();
-      recordToday(v, homeCat);
+      $("h-s2-amount").textContent = won(v);
+      fillCats();
+      setStep(2);
     });
-    $("h-price").addEventListener("input", renderAfford);
-    $("h-afford-buy").addEventListener("click", () => {
-      const price = parseAmount($("h-price").value);
-      if (!affordCheck(price, homeCtx.r)) return;
-      $("h-price").value = "";
-      recordToday(price, homeCat);
-    });
-    $("h-toast-undo").addEventListener("click", () => {
+    $("h-back2").addEventListener("click", () => setStep(1));
+    $("h-done").addEventListener("click", () => setStep(1));
+    $("h-undo").addEventListener("click", () => {
       state.expenses = state.expenses.filter((x) => x.id !== lastRecordedId);
       lastRecordedId = null;
       save();
       render();
-      showHomeToast("기록을 취소했어요", false);
+      setStep(1);
     });
-    $("h-village").addEventListener("click", () => showTab(window.Village ? "village" : "today"));
-    $("h-reset").addEventListener("click", () => $("reset-budget").click());
+    $("h-menu-btn").addEventListener("click", openMenu);
+    $("h-menu-close").addEventListener("click", closeMenu);
+    $("h-menu").addEventListener("click", (ev) => { if (ev.target === $("h-menu")) closeMenu(); });
+    for (const item of document.querySelectorAll("#h-menu [data-go]")) {
+      item.addEventListener("click", () => {
+        closeMenu();
+        if (item.dataset.go === "setup") $("reset-budget").click();
+        else showTab(item.dataset.go);
+      });
+    }
+    $("h-subback").addEventListener("click", () => { showTab("home"); setStep(1); });
   }
 
   function renderAdventure(r, p, today, period) {
@@ -1111,7 +1106,12 @@ if (typeof document !== "undefined") {
       btn.classList.toggle("on", btn.dataset.tab === name);
     }
     window.scrollTo(0, 0);
-    if (window.Village) window.Village.onTab(name);
+    if (homeMode) {
+      // 홈 모드: 하단 탭바 대신 위쪽 "‹ 홈" 막대로 돌아온다
+      document.body.classList.toggle("sub-view", name !== "home");
+      const titles = { calendar: "달력", history: "내역", stats: "통계" };
+      $("h-subtitle").textContent = titles[name] || "";
+    }
   }
   for (const btn of document.querySelectorAll(".tab")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
@@ -1192,10 +1192,7 @@ if (typeof document !== "undefined") {
     resetForm();
     closeSheet();
     render();
-    if (isNew) {
-      spendFx(value);
-      if (window.Village) window.Village.onSpend(value);
-    }
+    if (isNew) spendFx(value);
   });
 
   $("edit-cancel").addEventListener("click", () => {
@@ -1221,17 +1218,6 @@ if (typeof document !== "undefined") {
   // 지출 날짜 기본값은 오늘, 미래 날짜는 선택 불가
   resetForm();
 
-  // 마을 화면에서 쓰는 열기 기능 모음
-  window.AppBridge = {
-    showTab,
-    openExpense() { resetForm(); render(); openSheet("expense"); },
-    resetBudget() { $("reset-budget").click(); },
-  };
-  if (window.Village) {
-    // 마을이 켜져 있으면 지출 입력창을 탭 밖으로 옮겨, 어느 탭에서든 아래에서 올라오게 한다
-    $("main").insertBefore($("expense-form"), $("a-backdrop"));
-  }
   render();
   if (homeMode) showTab("home");
-  else if (window.Village) showTab("village");
 }
