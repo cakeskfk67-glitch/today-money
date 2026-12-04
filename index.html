@@ -4,14 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>오늘 쓸 수 있는 돈</title>
-  <link rel="stylesheet" href="style.css?v=20261204a">
-  <link rel="stylesheet" href="village.css?v=20261204a">
-  <script>window.APP_VERSION = "20261204a";</script>
+  <link rel="stylesheet" href="style.css?v=20261204b">
+  <link rel="stylesheet" href="village.css?v=20261204b">
+  <link rel="stylesheet" href="home.css?v=20261204b">
+  <script>window.APP_VERSION = "20261204b";</script>
   <script>
     // 기본은 게임식 디자인(game). 주소 끝에 ?theme=toss | neon | fantasy | soft 를 붙이면 다른 디자인
     // neon / fantasy / soft 는 game.css(구조) 위에 자기 스타일 파일을 한 겹 더 입힌다.
     (function () {
-      var t = new URLSearchParams(location.search).get("theme");
+      var qs = new URLSearchParams(location.search);
+      var t = qs.get("theme");
+      // 기본 화면(홈): 주소에 ?theme=... 나 ?classic=1 이 없을 때
+      if (!qs.has("theme") && qs.get("classic") !== "1") document.documentElement.classList.add("home-mode");
       if (t === "toss") return;
       var extra = { neon: 1, fantasy: 1, soft: 1 };
       var root = document.documentElement;
@@ -71,6 +75,52 @@
         <span id="today-label"></span>
         <button id="reset-budget" class="link" type="button">예산 다시 설정</button>
       </header>
+
+      <!-- 홈: 오늘 남은 돈, 3초 지출 입력, 이거 사도 돼? (?classic=1 이면 숨김) -->
+      <div id="tab-home" class="tab-panel" hidden>
+        <section id="h-hero" class="h-hero" data-level="ok">
+          <p id="h-date" class="h-date"></p>
+          <p id="h-label" class="h-label">오늘 쓸 수 있는 돈</p>
+          <p id="h-amount" class="h-amount">0원</p>
+          <div class="h-bar"><i id="h-bar-fill"></i></div>
+          <p id="h-sub" class="h-sub"></p>
+        </section>
+
+        <section id="h-pace" class="h-card h-pace" data-level="ok">
+          <p id="h-pace-title" class="h-pace-title"></p>
+          <p id="h-pace-text" class="h-pace-text"></p>
+        </section>
+
+        <section class="h-card h-entry">
+          <h2>지출 기록</h2>
+          <div id="h-recent" class="h-recent" hidden></div>
+          <div class="h-display"><span id="h-entry-amount" class="h-entry-amount is-empty">0</span><small>원</small></div>
+          <div id="h-cats" class="h-cats" role="radiogroup" aria-label="카테고리"></div>
+          <div id="h-keys" class="h-keys">
+            <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+            <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+            <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+            <button type="button" data-key="00">00</button><button type="button" data-key="0">0</button><button type="button" data-key="back" aria-label="지우기">⌫</button>
+          </div>
+          <p id="h-entry-error" class="error" hidden></p>
+          <button id="h-submit" type="button" class="h-primary">기록하기</button>
+        </section>
+
+        <section class="h-card h-afford">
+          <h2>이거 사도 돼?</h2>
+          <div class="h-price-row">
+            <input id="h-price" type="text" inputmode="numeric" placeholder="사고 싶은 물건 가격" autocomplete="off">
+            <span>원</span>
+          </div>
+          <p id="h-afford-result" class="h-afford-result">가격을 넣으면 사도 되는지 바로 알려 드려요.</p>
+          <button id="h-afford-buy" type="button" class="h-secondary" hidden>샀어요 · 기록하기</button>
+        </section>
+
+        <button id="h-village" type="button" class="h-village">🏡 내 마을 구경하기</button>
+        <button id="h-reset" type="button" class="h-link">예산·용돈일 다시 설정</button>
+      </div>
+
+      <div id="h-toast" class="h-toast" hidden><span id="h-toast-text"></span><button id="h-toast-undo" type="button">되돌리기</button></div>
 
       <!-- 마을: 캐릭터를 움직여 건물에 들어가면 기존 화면이 열린다 (?classic=1 이면 꺼짐) -->
       <div id="tab-village" class="tab-panel" hidden>
@@ -312,17 +362,18 @@
       <div id="a-backdrop" class="a-only a-backdrop"></div>
 
       <nav class="tabbar" aria-label="화면 이동">
-        <button type="button" class="tab" data-tab="village" hidden>마을</button>
+        <button type="button" class="tab" data-tab="home">홈</button>
         <button type="button" class="tab on" data-tab="today">오늘</button>
         <button type="button" class="tab" data-tab="calendar">달력</button>
         <button type="button" class="tab" data-tab="history">내역</button>
         <button type="button" class="tab" data-tab="stats">통계</button>
+        <button type="button" class="tab" data-tab="village" hidden>마을</button>
       </nav>
     </section>
 
   </main>
-  <script src="village-logic.js?v=20261204a"></script>
-  <script src="village.js?v=20261204a"></script>
-  <script src="app.js?v=20261204a"></script>
+  <script src="village-logic.js?v=20261204b"></script>
+  <script src="village.js?v=20261204b"></script>
+  <script src="app.js?v=20261204b"></script>
 </body>
 </html>
