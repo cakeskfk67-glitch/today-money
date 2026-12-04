@@ -241,6 +241,7 @@ if (typeof document !== "undefined") {
   let editingId = null; // 수정 중인 지출의 id (없으면 null)
 
   let state = load();
+  let forceSetup = false; // 설정 탭을 눌러 예산·용돈일을 다시 입력하는 중
 
   // 저장 형식: { budget, month, budgetStart, payday, periodEnd, expenses, fixed, fixedActual, planned }
   //  payday: 매달 용돈·월급 받는 날(1~31) 또는 null(정하지 않음 → 월말까지로 계산)
@@ -285,7 +286,7 @@ if (typeof document !== "undefined") {
 
     // 예산이 없거나, 달이 바뀌었거나(용돈일이 있으면 용돈일이 되었으면) 예산 입력 화면
     const usePayday = state.payday !== null && state.periodEnd !== null;
-    const needSetup = state.budget === null || (usePayday ? today >= state.periodEnd : state.month !== thisMonth);
+    const needSetup = forceSetup || state.budget === null || (usePayday ? today >= state.periodEnd : state.month !== thisMonth);
     if (needSetup) {
       $("main").hidden = true;
       $("setup").hidden = false;
@@ -293,6 +294,7 @@ if (typeof document !== "undefined") {
       $("payday-input").value = state.payday !== null ? state.payday : "";
       const arrived = state.budget !== null && usePayday && today >= state.periodEnd;
       $("setup-note").hidden = !arrived;
+      $("setup-cancel").hidden = !(forceSetup && state.budget !== null);
       return;
     }
 
@@ -432,7 +434,11 @@ if (typeof document !== "undefined") {
       sec.classList.toggle("is-next", k > n);
       sec.inert = k !== n;
     }
+    document.querySelectorAll("#h-flow .h-dots i").forEach((dot, i) => dot.classList.toggle("on", i < n));
   }
+
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
+  let picking = false;
 
   // 숫자가 부드럽게 바뀌는 연출
   function tweenNumber(el, from, to, fmt, delay) {
@@ -478,6 +484,7 @@ if (typeof document !== "undefined") {
     $("h-label").textContent = r.todayLeft < 0 ? "오늘 한도를 넘었어요" : "오늘 쓸 수 있는 돈";
     $("h-amount").textContent = signedWon(r.todayLeft);
     $("h-amount").classList.toggle("long", $("h-amount").textContent.length > 9);
+    $("h-bar-fill").style.width = p.percent + "%";
     const pace = paceText(r, today, period);
     $("h-pace-line").textContent = pace.title;
     $("h-pace-line").dataset.level = pace.level;
@@ -520,7 +527,14 @@ if (typeof document !== "undefined") {
       b.className = "h-cat";
       b.innerHTML = `<span class="h-cat-icon">${CAT_ICON[name] || ""}</span><span class="h-cat-name"></span>`;
       b.querySelector(".h-cat-name").textContent = name;
-      b.addEventListener("click", () => recordToday(Number(homeAmount), name));
+      b.addEventListener("click", () => {
+        if (picking) return;
+        picking = true;
+        buzz(18);
+        box.classList.add("picked-one");
+        b.classList.add("picked");
+        setTimeout(() => { picking = false; box.classList.remove("picked-one"); recordToday(Number(homeAmount), name); }, 320);
+      });
       box.appendChild(b);
     }
   }
@@ -548,9 +562,6 @@ if (typeof document !== "undefined") {
     tweenNumber($("h-result-num"), before, after, signedWon, 450);
   }
 
-  function openMenu() { $("h-menu").hidden = false; }
-  function closeMenu() { $("h-menu").hidden = true; }
-
   if (homeMode) {
     setStep(1);
     for (const btn of document.querySelectorAll("#h-keys [data-key]")) {
@@ -558,7 +569,12 @@ if (typeof document !== "undefined") {
         const k = btn.dataset.key;
         if (k === "back") homeAmount = homeAmount.slice(0, -1);
         else if (homeAmount.length + k.length <= 9 && !(homeAmount === "" && /^0+$/.test(k))) homeAmount += k;
+        buzz(8);
         updateEntryDisplay();
+        const disp = $("h-entry-amount");
+        disp.classList.remove("bump");
+        void disp.offsetWidth;
+        disp.classList.add("bump");
       });
     }
     $("h-next").addEventListener("click", () => {
@@ -577,17 +593,6 @@ if (typeof document !== "undefined") {
       render();
       setStep(1);
     });
-    $("h-menu-btn").addEventListener("click", openMenu);
-    $("h-menu-close").addEventListener("click", closeMenu);
-    $("h-menu").addEventListener("click", (ev) => { if (ev.target === $("h-menu")) closeMenu(); });
-    for (const item of document.querySelectorAll("#h-menu [data-go]")) {
-      item.addEventListener("click", () => {
-        closeMenu();
-        if (item.dataset.go === "setup") $("reset-budget").click();
-        else showTab(item.dataset.go);
-      });
-    }
-    $("h-subback").addEventListener("click", () => { showTab("home"); setStep(1); });
   }
 
   function renderAdventure(r, p, today, period) {
@@ -1106,15 +1111,14 @@ if (typeof document !== "undefined") {
       btn.classList.toggle("on", btn.dataset.tab === name);
     }
     window.scrollTo(0, 0);
-    if (homeMode) {
-      // 홈 모드: 하단 탭바 대신 위쪽 "‹ 홈" 막대로 돌아온다
-      document.body.classList.toggle("sub-view", name !== "home");
-      const titles = { calendar: "달력", history: "내역", stats: "통계" };
-      $("h-subtitle").textContent = titles[name] || "";
-    }
+    if (homeMode) document.body.classList.toggle("sub-view", name !== "home"); // 홈은 흰 바탕, 나머지는 옅은 회색
   }
   for (const btn of document.querySelectorAll(".tab")) {
-    btn.addEventListener("click", () => showTab(btn.dataset.tab));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "setup") { $("reset-budget").click(); return; } // 설정: 예산·용돈일 다시 입력
+      if (btn.dataset.tab === "home") setStep(1);
+      showTab(btn.dataset.tab);
+    });
   }
 
   function startEdit(id) {
@@ -1158,6 +1162,7 @@ if (typeof document !== "undefined") {
       return;
     }
     showError($("budget-error"), "");
+    forceSetup = false;
     state.budget = value;
     state.month = toDateString(new Date()).slice(0, 7);
     state.budgetStart = toDateString(new Date()); // 이 날 이전에 나간 고정지출은 입력한 예산에 이미 반영된 것으로 본다
@@ -1165,6 +1170,7 @@ if (typeof document !== "undefined") {
     state.periodEnd = payday !== null ? nextPayday(state.budgetStart, payday) : null;
     save();
     render();
+    if (homeMode) { setStep(1); showTab("home"); }
   });
 
   $("expense-form").addEventListener("submit", (ev) => {
@@ -1201,8 +1207,10 @@ if (typeof document !== "undefined") {
     render();
   });
 
+  $("setup-cancel").addEventListener("click", () => { forceSetup = false; render(); });
+
   $("reset-budget").addEventListener("click", () => {
-    state.month = null; // 예산 입력 화면으로 (기존 지출 기록은 유지)
+    forceSetup = true; // 예산 입력 화면으로 (기존 지출 기록은 유지)
     save();
     render();
   });
