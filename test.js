@@ -1,7 +1,8 @@
 // 실행: node test.js
 const assert = require("assert");
-const { calculate, progressInfo, monthStats, adjustPayDate, buildFixedItems, adjustPayday, nextPayday, daysBetween } = require("./app.js");
+const { calculate, progressInfo, monthStats, adjustPayDate, buildFixedItems, adjustPayday, nextPayday, daysBetween, addDays, paceForecast, affordCheck, quickRecent } = require("./app.js");
 
+const ok = (c, name) => { assert.ok(c, name); console.log("OK  ", name); };
 const eq = (actual, expected, name) => {
   assert.deepStrictEqual(actual, expected, name);
   console.log("OK  ", name);
@@ -174,3 +175,63 @@ eq(calculate(300000, [{ amount: 60000, date: "2026-11-28" }], "2026-12-02",
   "용돈일 기준: 기간 안의 고정지출 반영 (190000÷23)");
 
 console.log("\n모든 테스트 통과");
+
+// ===== 페이스 예측 · 이거 사도 돼? · 최근 기록 =====
+eq(addDays("2026-11-30", 1), "2026-12-01", "날짜 더하기: 달 넘김");
+eq(addDays("2026-12-31", 1), "2027-01-01", "날짜 더하기: 해 넘김");
+
+{
+  // 12/01~12/31(월말까지), 12/04 오늘. 예산 300,000. 12/01~12/03 에 30,000 씩 90,000 사용
+  const ex = [{ amount: 30000, date: "2026-12-01" }, { amount: 30000, date: "2026-12-02" }, { amount: 30000, date: "2026-12-03" }];
+  const r = calculate(300000, ex, "2026-12-04");
+  const f = paceForecast(ex, "2026-12-04", "2026-12-01", r);
+  eq(f.avgPerDay, 30000, "페이스: 하루 평균 3만원");
+  // monthLeft 210000, 남은 28일 × 30000 = 840000 → 모자람
+  eq(f.projectedLeft, 210000 - 30000 * 28, "페이스: 끝까지 쓰면 모자람");
+  eq(f.runOutDate, "2026-12-11", "페이스: 7일 버텨서 12/11에 바닥");
+  ok(f.cutPerDay > 0 && f.cutPerDay * r.daysLeft >= -f.projectedLeft, "페이스: 줄여야 할 하루 금액이 충분함");
+}
+{
+  const ex = [{ amount: 3000, date: "2026-12-01" }];
+  const r = calculate(300000, ex, "2026-12-04");
+  const f = paceForecast(ex, "2026-12-04", "2026-12-01", r);
+  eq(f.runOutDate, null, "페이스: 여유 있으면 바닥나는 날 없음");
+  ok(f.projectedLeft > 0 && f.cutPerDay === 0, "페이스: 여유 있으면 줄일 필요 없음");
+}
+eq(paceForecast([], "2026-12-01", "2026-12-01", calculate(300000, [], "2026-12-01")), { enough: false }, "페이스: 첫날은 판단 안 함");
+{
+  const ex = [{ amount: 400000, date: "2026-12-02" }];
+  const r = calculate(300000, ex, "2026-12-04");
+  const f = paceForecast(ex, "2026-12-04", "2026-12-01", r);
+  eq(f.runOutDate, "2026-12-04", "페이스: 이미 초과면 오늘이 바닥");
+}
+
+{
+  const r = calculate(300000, [], "2026-11-20"); // 오늘 한도 27,272, 남은 11일
+  eq(affordCheck(0, r), null, "사도 돼: 0원은 무시");
+  eq(affordCheck(-5, r), null, "사도 돼: 음수는 무시");
+  eq(affordCheck(NaN, r), null, "사도 돼: NaN 은 무시");
+  eq(affordCheck("5000", r), null, "사도 돼: 문자열은 무시");
+  const a = affordCheck(10000, r);
+  eq(a.ok, true, "사도 돼: 한도 안이면 OK");
+  eq(a.todayLeftAfter, 17272, "사도 돼: 오늘 남는 돈");
+  eq(a.tomorrowBefore, Math.floor(300000 / 10), "사도 돼: 내일부터 원래 한도");
+  eq(a.tomorrowAfter, Math.floor(290000 / 10), "사도 돼: 내일부터 줄어든 한도");
+  eq(a.drop, 1000, "사도 돼: 하루 한도 감소액");
+  const b = affordCheck(50000, r);
+  eq(b.ok, false, "사도 돼: 한도 넘으면 NO");
+  eq(b.todayLeftAfter, 27272 - 50000, "사도 돼: 초과 금액");
+  const last = calculate(300000, [], "2026-11-30");
+  eq(affordCheck(1000, last).tomorrowBefore, null, "사도 돼: 마지막 날은 내일 없음");
+  const over = affordCheck(999999999999, r);
+  eq(over.tomorrowAfter, 0, "사도 돼: 아주 큰 값도 0원으로 막음");
+}
+
+eq(quickRecent([], 4), [], "최근: 비어 있음");
+eq(quickRecent([
+  { id: 1, amount: 4500, date: "2026-12-01", category: "식비" },
+  { id: 2, amount: 4500, date: "2026-12-02", category: "식비" },
+  { id: 3, amount: 2000, date: "2026-12-02", category: "교통" },
+  { id: 4, amount: 4500, date: "2026-12-03" },
+], 3), [{ amount: 4500, category: "기타" }, { amount: 2000, category: "교통" }, { amount: 4500, category: "식비" }], "최근: 최신순·중복 제거·카테고리 없으면 기타");
+console.log("새 기능 테스트 통과");

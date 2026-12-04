@@ -164,9 +164,70 @@ function monthStats(expenses, today) {
   return { total, byCategory, byDay, maxDay, average, today: d, days };
 }
 
+// "YYYY-MM-DD"에 n일을 더한 날짜
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return toDateString(new Date(y, m - 1, d + n));
+}
+
+// 지금 쓰는 속도로 계속 쓰면 어떻게 되는지.
+//  start: 기간 시작일, r: calculate() 결과, fixedTotal 은 이미 r.monthLeft 에 반영돼 있다.
+//  오늘은 아직 하루가 끝나지 않았으므로 평균은 "시작일~어제"로 계산한다. 어제까지의 기록이 없으면 { enough: false }.
+function paceForecast(expenses, today, start, r) {
+  const elapsed = daysBetween(start, today);
+  if (elapsed < 1) return { enough: false };
+  let spentBefore = 0;
+  for (const e of expenses) if (e.date >= start && e.date < today) spentBefore += e.amount;
+  const avgPerDay = Math.floor(spentBefore / elapsed);
+  const projectedLeft = r.monthLeft - avgPerDay * r.daysLeft; // 기간 끝까지 이 속도로 쓴 뒤 남는 돈(음수면 모자람)
+  let runOutDate = null;
+  let cutPerDay = 0;
+  if (projectedLeft < 0) {
+    const covered = avgPerDay > 0 && r.monthLeft > 0 ? Math.floor(r.monthLeft / avgPerDay) : 0; // 지금 속도로 버티는 일수
+    runOutDate = addDays(today, Math.min(covered, r.daysLeft - 1));
+    cutPerDay = Math.ceil(-projectedLeft / r.daysLeft);
+  }
+  return { enough: true, avgPerDay, projectedLeft, runOutDate, cutPerDay };
+}
+
+// "이거 사도 돼?": 오늘 price 원을 쓰면 어떻게 되는지. 가격이 올바르지 않으면 null.
+function affordCheck(price, r) {
+  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
+  const todayLeftAfter = r.todayLeft - price;
+  let tomorrowBefore = null;
+  let tomorrowAfter = null;
+  if (r.daysLeft > 1) {
+    const rest = r.daysLeft - 1;
+    tomorrowBefore = Math.floor(Math.max(0, r.monthLeft) / rest);
+    tomorrowAfter = Math.floor(Math.max(0, r.monthLeft - price) / rest);
+  }
+  return {
+    ok: todayLeftAfter >= 0,
+    todayLeftAfter,
+    tomorrowBefore,
+    tomorrowAfter,
+    drop: tomorrowBefore === null ? 0 : tomorrowBefore - tomorrowAfter,
+  };
+}
+
+// 최근에 기록한 (금액, 카테고리) 조합을 겹치지 않게 n개
+function quickRecent(expenses, n) {
+  const sorted = expenses.slice().sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1));
+  const seen = new Set();
+  const out = [];
+  for (const e of sorted) {
+    const key = e.amount + "|" + (e.category || "기타");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ amount: e.amount, category: e.category || "기타" });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 // 테스트(node)에서 불러 쓸 수 있게 내보내기
 if (typeof module !== "undefined") {
-  module.exports = { calculate, progressInfo, monthStats, toDateString, daysInMonth, adjustPayDate, buildFixedItems, adjustPayday, nextPayday, daysBetween };
+  module.exports = { calculate, progressInfo, monthStats, toDateString, daysInMonth, adjustPayDate, buildFixedItems, adjustPayday, nextPayday, daysBetween, addDays, paceForecast, affordCheck, quickRecent };
 }
 
 // ===== 화면과 저장 (브라우저에서만 실행) =====
