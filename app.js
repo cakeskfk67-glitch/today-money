@@ -435,15 +435,6 @@ if (typeof document !== "undefined") {
       sec.inert = k !== n;
     }
     document.querySelectorAll("#h-flow .h-dots i").forEach((dot, i) => dot.classList.toggle("on", i < n));
-    $("h-flow").dataset.step = String(n); // 구슬이 단계에 맞게 움직인다
-  }
-
-  // 구슬 연출을 한 번 다시 재생 (pulse: 통통, burst: 퍼져 나가는 물결)
-  function orbFx(kind) {
-    const el = $("h-orb");
-    el.classList.remove(kind);
-    void el.offsetWidth;
-    el.classList.add(kind);
   }
 
   const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
@@ -493,7 +484,7 @@ if (typeof document !== "undefined") {
     $("h-label").textContent = r.todayLeft < 0 ? "오늘 한도를 넘었어요" : "오늘 쓸 수 있는 돈";
     $("h-amount").textContent = signedWon(r.todayLeft);
     $("h-amount").classList.toggle("long", $("h-amount").textContent.length > 9);
-    $("h-ring-fill").style.strokeDashoffset = String(295.3 * (1 - Math.min(100, p.percent) / 100)); // 오늘 한도 사용률 고리
+    $("h-bar-fill").style.width = p.percent + "%";
     const pace = paceText(r, today, period);
     $("h-pace-line").textContent = pace.title;
     $("h-pace-line").dataset.level = pace.level;
@@ -568,9 +559,7 @@ if (typeof document !== "undefined") {
     $("h-result-pace-title").textContent = pace.title;
     $("h-result-pace-text").textContent = pace.text;
     setStep(3);
-    orbFx("burst");
     tweenNumber($("h-result-num"), before, after, signedWon, 450);
-    setTimeout(() => orbFx("pulse"), 1400);
   }
 
   if (homeMode) {
@@ -586,7 +575,6 @@ if (typeof document !== "undefined") {
         disp.classList.remove("bump");
         void disp.offsetWidth;
         disp.classList.add("bump");
-        orbFx("pulse");
       });
     }
     $("h-next").addEventListener("click", () => {
