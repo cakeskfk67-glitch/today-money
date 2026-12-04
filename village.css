@@ -1,0 +1,168 @@
+/* 마을 화면. 마을 탭이 보일 때(body.village-active)만 바깥 레이아웃을 바꾼다. */
+
+body.village-active { overflow: hidden; overscroll-behavior: none; }
+body.village-active .app { padding: 0 !important; max-width: 720px; }
+body.village-active .tabbar { max-width: 720px; }
+body.village-active #main > .top { display: none; }
+
+.v-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #8fcf73;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.v-wrap canvas { display: block; width: 100%; height: 100%; }
+
+/* 위쪽: 오늘 남은 돈 */
+.v-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.v-money {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 20px;
+  padding: 10px 16px 12px;
+  box-shadow: 0 4px 14px rgba(30, 50, 30, 0.18);
+  min-width: 150px;
+}
+.v-label { display: block; font-size: 12px; font-weight: 700; color: #6b7390; }
+.v-amount { display: block; font-size: 28px; line-height: 1.15; font-weight: 800; color: #1b2540; font-variant-numeric: tabular-nums; }
+.v-money[data-level="warn"] .v-amount { color: #d9820b; }
+.v-money[data-level="bad"] .v-amount { color: #e5484d; }
+.v-coins { display: flex; gap: 3px; margin-top: 6px; }
+.v-coins i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffd23f;
+  border: 2px solid #c98a00;
+  box-sizing: border-box;
+  transition: background .3s, border-color .3s, transform .3s;
+}
+.v-coins i.gone { background: #e3e6ee; border-color: #c3c8d6; transform: scale(0.8); }
+.v-goal {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #8a5a00;
+  box-shadow: 0 4px 14px rgba(30, 50, 30, 0.18);
+  white-space: nowrap;
+}
+
+/* 처음 한 번 보이는 안내 */
+.v-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, 70px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: rgba(27, 37, 64, 0.78);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity .4s;
+}
+.v-hint.gone { opacity: 0; visibility: hidden; }
+
+/* 지출 기록 바로가기 */
+.v-quick {
+  position: absolute;
+  left: 12px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #5b6cff;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgba(60, 70, 190, 0.4);
+  cursor: pointer;
+}
+.v-quick:active { transform: translateY(1px); }
+
+/* 건물 앞에 서면 나오는 들어가기 버튼 */
+.v-enter {
+  position: absolute;
+  left: 12px;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 190px);
+  padding: 13px 18px;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  background: #ffb020;
+  color: #3b2a00;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  box-shadow: 0 8px 20px rgba(120, 80, 0, 0.35);
+  cursor: pointer;
+  animation: v-pop .25s cubic-bezier(.2, 1.4, .4, 1);
+}
+@keyframes v-pop { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* 화면 방향 패드 (터치 기기에서만) */
+.v-pad {
+  position: absolute;
+  right: 12px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  width: 156px;
+  height: 156px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  gap: 4px;
+}
+.v-pad button {
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.82);
+  color: #3b4260;
+  font-size: 18px;
+  box-shadow: 0 3px 10px rgba(30, 50, 30, 0.22);
+  touch-action: none;
+  padding: 0;
+}
+.v-pad button:active { background: #fff; transform: scale(0.94); }
+.v-pad .up { grid-column: 2; grid-row: 1; }
+.v-pad .left { grid-column: 1; grid-row: 2; }
+.v-pad .right { grid-column: 3; grid-row: 2; }
+.v-pad .down { grid-column: 2; grid-row: 3; }
+@media (hover: hover) and (pointer: fine) {
+  .v-pad { display: none; }
+  .v-enter { left: 50%; bottom: 24px; max-width: calc(100% - 24px); white-space: nowrap; transform: translateX(-50%); animation: none; }
+}
+
+/* 안내 창 */
+.v-dialog {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 30, 60, 0.45);
+  z-index: 5;
+}
+.v-dialog-card { width: 100%; max-width: 340px; text-align: center; }
+.v-dialog-card h2 { margin: 0 0 8px; font-size: 20px; }
+.v-dialog-card p { margin: 0 0 16px; color: #3b4260; line-height: 1.55; }
+.v-dialog-buttons { display: grid; gap: 8px; }

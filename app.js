@@ -291,6 +291,15 @@ if (typeof document !== "undefined") {
     renderAdventure(r, p, today, period);
     renderList(thisMonth);
     renderStats(today);
+
+    // 마을 화면(village.js)에 오늘 숫자를 넘긴다
+    if (window.Village) {
+      window.Village.update({
+        todayLeft: r.todayLeft, todayLimit: r.todayLimit, spentToday: r.spentToday,
+        monthLeft: r.monthLeft, budget: state.budget, level: p.level,
+        paydayLeft: period ? Math.max(0, daysBetween(today, period.end)) : null,
+      });
+    }
   }
 
   // ===== adventure 디자인: 캐릭터가 달리는 장면 (다른 디자인에서는 숨겨져 있어 영향 없음) =====
@@ -866,6 +875,7 @@ if (typeof document !== "undefined") {
       btn.classList.toggle("on", btn.dataset.tab === name);
     }
     window.scrollTo(0, 0);
+    if (window.Village) window.Village.onTab(name);
   }
   for (const btn of document.querySelectorAll(".tab")) {
     btn.addEventListener("click", () => showTab(btn.dataset.tab));
@@ -946,7 +956,10 @@ if (typeof document !== "undefined") {
     resetForm();
     closeSheet();
     render();
-    if (isNew) spendFx(value);
+    if (isNew) {
+      spendFx(value);
+      if (window.Village) window.Village.onSpend(value);
+    }
   });
 
   $("edit-cancel").addEventListener("click", () => {
@@ -971,5 +984,17 @@ if (typeof document !== "undefined") {
 
   // 지출 날짜 기본값은 오늘, 미래 날짜는 선택 불가
   resetForm();
+
+  // 마을 화면에서 쓰는 열기 기능 모음
+  window.AppBridge = {
+    showTab,
+    openExpense() { resetForm(); render(); openSheet("expense"); },
+    resetBudget() { $("reset-budget").click(); },
+  };
+  if (window.Village) {
+    // 마을이 켜져 있으면 지출 입력창을 탭 밖으로 옮겨, 어느 탭에서든 아래에서 올라오게 한다
+    $("main").insertBefore($("expense-form"), $("a-backdrop"));
+  }
   render();
+  if (window.Village) showTab("village");
 }

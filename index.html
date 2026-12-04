@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>오늘 쓸 수 있는 돈</title>
-  <link rel="stylesheet" href="style.css?v=20261127f">
-  <script>window.APP_VERSION = "20261127f";</script>
+  <link rel="stylesheet" href="style.css?v=20261204a">
+  <link rel="stylesheet" href="village.css?v=20261204a">
+  <script>window.APP_VERSION = "20261204a";</script>
   <script>
     // 기본은 게임식 디자인(game). 주소 끝에 ?theme=toss | neon | fantasy | soft 를 붙이면 다른 디자인
     // neon / fantasy / soft 는 game.css(구조) 위에 자기 스타일 파일을 한 겹 더 입힌다.
@@ -70,6 +71,37 @@
         <span id="today-label"></span>
         <button id="reset-budget" class="link" type="button">예산 다시 설정</button>
       </header>
+
+      <!-- 마을: 캐릭터를 움직여 건물에 들어가면 기존 화면이 열린다 (?classic=1 이면 꺼짐) -->
+      <div id="tab-village" class="tab-panel" hidden>
+        <div id="v-wrap" class="v-wrap">
+          <canvas id="v-canvas" aria-label="마을 지도. 방향키나 화면을 눌러 걸어 다니며 건물 앞에 서면 들어갈 수 있어요."></canvas>
+          <div class="v-hud">
+            <div id="v-money" class="v-money" data-level="ok">
+              <span id="v-label" class="v-label">오늘 쓸 수 있는 돈</span>
+              <b id="v-amount" class="v-amount">0원</b>
+              <div id="v-coins" class="v-coins" aria-hidden="true"></div>
+            </div>
+            <div id="v-goal" class="v-goal" hidden></div>
+          </div>
+          <p id="v-hint" class="v-hint">방향키(또는 화면을 눌러서) 걸어 다니다가<br>건물 앞 노란 발판에 서 보세요</p>
+          <button id="v-quick" class="v-quick" type="button">＋ 지출 기록</button>
+          <button id="v-enter" class="v-enter" type="button" hidden></button>
+          <div id="v-pad" class="v-pad" aria-label="이동 버튼">
+            <button type="button" data-dir="up" class="up" aria-label="위">▲</button>
+            <button type="button" data-dir="left" class="left" aria-label="왼쪽">◀</button>
+            <button type="button" data-dir="right" class="right" aria-label="오른쪽">▶</button>
+            <button type="button" data-dir="down" class="down" aria-label="아래">▼</button>
+          </div>
+          <div id="v-dialog" class="v-dialog" hidden>
+            <div class="v-dialog-card card">
+              <h2 id="v-dialog-title"></h2>
+              <p id="v-dialog-text"></p>
+              <div id="v-dialog-buttons" class="v-dialog-buttons"></div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div id="tab-today" class="tab-panel">
       <!-- adventure 디자인 전용: 캐릭터가 달리는 장면 (다른 디자인에서는 숨김) -->
@@ -280,6 +312,7 @@
       <div id="a-backdrop" class="a-only a-backdrop"></div>
 
       <nav class="tabbar" aria-label="화면 이동">
+        <button type="button" class="tab" data-tab="village" hidden>마을</button>
         <button type="button" class="tab on" data-tab="today">오늘</button>
         <button type="button" class="tab" data-tab="calendar">달력</button>
         <button type="button" class="tab" data-tab="history">내역</button>
@@ -288,6 +321,8 @@
     </section>
 
   </main>
-  <script src="app.js?v=20261127f"></script>
+  <script src="village-logic.js?v=20261204a"></script>
+  <script src="village.js?v=20261204a"></script>
+  <script src="app.js?v=20261204a"></script>
 </body>
 </html>
